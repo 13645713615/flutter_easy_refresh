@@ -31,6 +31,9 @@ abstract class IndicatorNotifier extends ChangeNotifier {
   /// Mounted on EasyRefresh.
   bool _mounted = false;
 
+  /// Whether the active user drag has interacted with an opened secondary.
+  bool _secondaryDraggedByUser = false;
+
   /// Direction of execution.
   /// Other scroll directions will not show indicators and perform task.
   Axis? _triggerAxis;

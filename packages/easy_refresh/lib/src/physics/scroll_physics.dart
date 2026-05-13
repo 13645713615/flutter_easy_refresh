@@ -110,7 +110,13 @@ class _ERScrollPhysics extends BouncingScrollPhysics {
   @override
   double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
     // User started scrolling.
+    if (!userOffsetNotifier.value) {
+      headerNotifier._secondaryDraggedByUser = false;
+    }
     userOffsetNotifier.value = true;
+    if (headerNotifier.secondaryLocked) {
+      headerNotifier._secondaryDraggedByUser = true;
+    }
     assert(offset != 0.0);
     assert(position.minScrollExtent <= position.maxScrollExtent);
 
@@ -428,6 +434,10 @@ class _ERScrollPhysics extends BouncingScrollPhysics {
     Tolerance tolerance = toleranceFor(position);
     // User stopped scrolling.
     final oldUserOffset = userOffsetNotifier.value;
+    final stopNestedHeaderSecondaryBallistic =
+        headerNotifier.isNested &&
+        headerNotifier.clamping &&
+        headerNotifier._secondaryDraggedByUser;
     userOffsetNotifier.value = false;
     final oldMaxScrollExtent =
         headerNotifier._lastMaxScrollExtent ?? position.maxScrollExtent;
@@ -453,6 +463,15 @@ class _ERScrollPhysics extends BouncingScrollPhysics {
         (footerNotifier._mode == IndicatorMode.secondaryReady ||
             footerNotifier._mode == IndicatorMode.secondaryOpen);
     bool secondary = hSecondary || fSecondary;
+
+    if (stopNestedHeaderSecondaryBallistic) {
+      scheduleMicrotask(() {
+        headerNotifier._secondaryDraggedByUser = false;
+      });
+      _headerSimulationCreationState.value = hState;
+      _footerSimulationCreationState.value = fState;
+      return null;
+    }
     if (velocity.abs() >= tolerance.velocity ||
         ((IndicatorMode.inactive != headerNotifier.mode ||
                 IndicatorMode.inactive != footerNotifier.mode) &&
