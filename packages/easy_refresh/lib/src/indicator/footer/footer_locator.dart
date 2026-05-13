@@ -38,6 +38,7 @@ class FooterLocator extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: footerNotifier.listenable(),
       builder: (ctx, notifier, _) {
+        footerNotifier._initializeIndicatorInNestedIfNeeded(context);
         if (footerNotifier.axis != null) {
           // Axis and direction.
           final axis = footerNotifier.axis!;

@@ -165,6 +165,12 @@ class EasyRefresh extends StatefulWidget {
   /// need NestedScrollView.
   final bool isNested;
 
+  /// Use false by default.
+  /// When true and [isNested] is enabled, EasyRefresh will try to initialize
+  /// indicator build information from [Scrollable] or [scrollController]
+  /// before the first scroll in NestedScrollView scenarios.
+  final bool canInitializeIndicatorInNested;
+
   /// Default header indicator.
   static Header Function() defaultHeaderBuilder = _defaultHeaderBuilder;
 
@@ -212,6 +218,7 @@ class EasyRefresh extends StatefulWidget {
     this.scrollController,
     this.triggerAxis,
     this.isNested = false,
+    this.canInitializeIndicatorInNested = false,
   })  : childBuilder = null,
         assert(callRefreshOverOffset > 0,
             'callRefreshOverOffset must be greater than 0.'),
@@ -244,6 +251,7 @@ class EasyRefresh extends StatefulWidget {
     this.scrollController,
     this.triggerAxis,
     this.isNested = false,
+    this.canInitializeIndicatorInNested = false,
   })  : child = null,
         assert(callRefreshOverOffset > 0,
             'callRefreshOverOffset must be greater than 0.'),
@@ -368,6 +376,7 @@ class _EasyRefreshState extends State<EasyRefresh>
     _headerNotifier._update(
       indicator: _header,
       canProcessAfterNoMore: widget.canRefreshAfterNoMore,
+      canInitializeIndicatorInNested: widget.canInitializeIndicatorInNested,
       triggerAxis: widget.triggerAxis,
       task: _onRefresh,
       waitTaskRefresh: _waitRefreshResult,
@@ -376,6 +385,7 @@ class _EasyRefreshState extends State<EasyRefresh>
     _footerNotifier._update(
       indicator: _footer,
       canProcessAfterNoMore: widget.canLoadAfterNoMore,
+      canInitializeIndicatorInNested: widget.canInitializeIndicatorInNested,
       triggerAxis: widget.triggerAxis,
       task: widget.onLoad,
       waitTaskRefresh: _waitLoadResult,
@@ -407,6 +417,8 @@ class _EasyRefreshState extends State<EasyRefresh>
         vsync: this,
         onRefresh: _onRefresh,
         canProcessAfterNoMore: widget.canRefreshAfterNoMore,
+        canInitializeIndicatorInNested:
+            widget.canInitializeIndicatorInNested,
         isNested: widget.isNested,
         triggerAxis: widget.triggerAxis,
         waitRefreshResult: _waitRefreshResult,
@@ -424,6 +436,8 @@ class _EasyRefreshState extends State<EasyRefresh>
         vsync: this,
         onLoad: widget.onLoad,
         canProcessAfterNoMore: widget.canLoadAfterNoMore,
+        canInitializeIndicatorInNested:
+            widget.canInitializeIndicatorInNested,
         isNested: widget.isNested,
         triggerAxis: widget.triggerAxis,
         waitLoadResult: _waitLoadResult,
@@ -530,6 +544,10 @@ class _EasyRefreshState extends State<EasyRefresh>
     return ValueListenableBuilder(
       valueListenable: _headerNotifier.listenable(),
       builder: (ctx, notifier, _) {
+        _headerNotifier._initializeIndicatorInNestedIfNeeded(
+          context,
+          scrollController: widget.scrollController,
+        );
         // Physics is not initialized.
         if (_headerNotifier.axis == null ||
             _headerNotifier.axisDirection == null) {
@@ -581,6 +599,10 @@ class _EasyRefreshState extends State<EasyRefresh>
     return ValueListenableBuilder(
       valueListenable: _footerNotifier.listenable(),
       builder: (ctx, notifier, _) {
+        _footerNotifier._initializeIndicatorInNestedIfNeeded(
+          context,
+          scrollController: widget.scrollController,
+        );
         // Physics is not initialized.
         if (_headerNotifier.axis == null ||
             _headerNotifier.axisDirection == null) {

@@ -38,6 +38,7 @@ class HeaderLocator extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: headerNotifier.listenable(),
       builder: (ctx, notifier, _) {
+        headerNotifier._initializeIndicatorInNestedIfNeeded(context);
         if (headerNotifier.axis != null) {
           // Axis and direction.
           final axis = headerNotifier.axis!;

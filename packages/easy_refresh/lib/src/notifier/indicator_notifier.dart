@@ -41,6 +41,7 @@ abstract class IndicatorNotifier extends ChangeNotifier {
     required this.userOffsetNotifier,
     required CanProcessCallBack onCanProcess,
     required bool canProcessAfterNoMore,
+    required bool canInitializeIndicatorInNested,
     required bool isNested,
     Axis? triggerAxis,
     bool waitTaskResult = true,
@@ -48,6 +49,7 @@ abstract class IndicatorNotifier extends ChangeNotifier {
   })  : _indicator = indicator,
         _onCanProcess = onCanProcess,
         _canProcessAfterNoMore = canProcessAfterNoMore,
+        _canInitializeIndicatorInNested = canInitializeIndicatorInNested,
         _isNested = isNested,
         _triggerAxis = triggerAxis,
         _waitTaskResult = waitTaskResult,
@@ -171,9 +173,13 @@ abstract class IndicatorNotifier extends ChangeNotifier {
 
   bool get isNested => _isNested;
 
+  bool _canInitializeIndicatorInNested;
+
+  bool _waitingInitializeIndicatorInNested = false;
+
   set position(ScrollMetrics value) {
     if (_isNested) {
-      if (value.isNestedOuter) {
+      if (value.isNestedOuter && value.hasViewportDimension) {
         _viewportDimension = value.viewportDimension;
       } else if (value.isNestedInner) {
         if (WidgetsBinding.instance.schedulerPhase !=
@@ -187,7 +193,9 @@ abstract class IndicatorNotifier extends ChangeNotifier {
       _viewportDimension = null;
     }
     _position = value;
-    _lastMaxScrollExtent = value.maxScrollExtent;
+    if (value.hasContentDimensions) {
+      _lastMaxScrollExtent = value.maxScrollExtent;
+    }
   }
 
   ScrollMetrics? _position;
@@ -465,11 +473,53 @@ abstract class IndicatorNotifier extends ChangeNotifier {
     );
   }
 
+  void _initializeIndicatorInNestedIfNeeded(
+    BuildContext context, {
+    ScrollController? scrollController,
+  }) {
+    if (!_isNested ||
+        !_canInitializeIndicatorInNested ||
+        (_axis != null && _axisDirection != null && _position != null)) {
+      return;
+    }
+    ScrollMetrics? metrics = _position;
+    final scrollableState = Scrollable.maybeOf(context);
+    if (metrics == null && scrollableState != null) {
+      metrics = scrollableState.position;
+    }
+    if (metrics == null &&
+        scrollController != null &&
+        scrollController.positions.isNotEmpty) {
+      metrics = scrollController.positions.first;
+    }
+    if (metrics == null) {
+      return;
+    }
+    if (!metrics.hasViewportDimension || !metrics.hasContentDimensions) {
+      if (_waitingInitializeIndicatorInNested) {
+        return;
+      }
+      _waitingInitializeIndicatorInNested = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _waitingInitializeIndicatorInNested = false;
+        if (_mounted &&
+            _isNested &&
+            _canInitializeIndicatorInNested &&
+            (_axis == null || _axisDirection == null || _position == null)) {
+          notifyListeners();
+        }
+      });
+      return;
+    }
+    _updatePositionForSecondaryAnimateTo(metrics);
+  }
+
   /// Update parameters.
   /// When the EasyRefresh parameters is updated.
   void _update({
     Indicator? indicator,
     bool? canProcessAfterNoMore,
+    bool? canInitializeIndicatorInNested,
     Axis? triggerAxis,
     FutureOr Function()? task,
     bool? waitTaskRefresh,
@@ -487,6 +537,8 @@ abstract class IndicatorNotifier extends ChangeNotifier {
       }
     }
     _canProcessAfterNoMore = canProcessAfterNoMore ?? _canProcessAfterNoMore;
+    _canInitializeIndicatorInNested = canInitializeIndicatorInNested ??
+        _canInitializeIndicatorInNested;
     _triggerAxis = triggerAxis;
     _task = task;
     _waitTaskResult = waitTaskRefresh ?? _waitTaskResult;
@@ -1069,6 +1121,7 @@ class HeaderNotifier extends IndicatorNotifier {
     required super.vsync,
     required CanProcessCallBack onCanRefresh,
     super.canProcessAfterNoMore = false,
+    required super.canInitializeIndicatorInNested,
     super.isNested = false,
     bool canProcessAfterFail = true,
     super.triggerAxis,
@@ -1286,6 +1339,7 @@ class FooterNotifier extends IndicatorNotifier {
     required super.vsync,
     required CanProcessCallBack onCanLoad,
     super.canProcessAfterNoMore = false,
+    required super.canInitializeIndicatorInNested,
     super.isNested = false,
     bool canProcessAfterFail = true,
     super.triggerAxis,
