@@ -222,7 +222,7 @@ class _ERScrollPhysics extends BouncingScrollPhysics {
         // underscroll
         bounds = value - position.pixels;
       } else if (headerNotifier._offset > 0 &&
-          !(headerNotifier.modeLocked || headerNotifier.secondaryLocked)) {
+          !headerNotifier.modeLocked) {
         // Header does not disappear,
         // and the list does not shift.
         bounds = value - position.pixels;
@@ -412,7 +412,8 @@ class _ERScrollPhysics extends BouncingScrollPhysics {
         position.isNestedOuter &&
         headerNotifier._offset > 0 &&
         value > position.minScrollExtent &&
-        !headerNotifier.modeLocked) {
+        !headerNotifier.modeLocked &&
+        !headerNotifier.secondaryLocked) {
       return;
     }
     final hClamping = headerNotifier.clamping && headerNotifier.offset > 0;

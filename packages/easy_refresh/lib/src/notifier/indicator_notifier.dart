@@ -407,6 +407,64 @@ abstract class IndicatorNotifier extends ChangeNotifier {
   /// Calculate distance from edge.
   double get edgeOffset;
 
+  bool _isSecondaryAnimateToTarget(IndicatorMode mode) {
+    return hasSecondary &&
+        (mode == IndicatorMode.secondaryOpen ||
+            (mode == IndicatorMode.inactive && secondaryLocked));
+  }
+
+  void _completeSecondaryAnimateTo({
+    required ScrollMetrics position,
+    required double offset,
+    required IndicatorMode mode,
+  }) {
+    if (!_mounted) {
+      return;
+    }
+    _updatePositionForSecondaryAnimateTo(position);
+    _releaseOffset = offset;
+    _offset = offset;
+    userOffsetNotifier.value = false;
+    _mode = mode;
+    notifyListeners();
+  }
+
+  void _updatePositionForSecondaryAnimateTo(ScrollMetrics position) {
+    _axis = position.axis;
+    _axisDirection = position.axisDirection;
+    this.position = position;
+  }
+
+  Future<void> _waitTickerCompleteOrCancel(TickerFuture tickerFuture) {
+    final completer = Completer<void>();
+    tickerFuture.whenCompleteOrCancel(() {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    });
+    return completer.future;
+  }
+
+  ScrollMetrics _secondaryAnimateToMetrics({
+    required double offset,
+    required AxisDirection axisDirection,
+  }) {
+    final metrics = _position;
+    if (metrics != null) {
+      return metrics;
+    }
+    return _IndicatorScrollMetrics(
+      minScrollExtent: 0,
+      maxScrollExtent: 0,
+      pixels: 0,
+      viewportDimension: math.max(
+        offset,
+        _indicator.secondaryDimension ?? 0,
+      ),
+      axisDirection: axisDirection,
+    );
+  }
+
   /// Update parameters.
   /// When the EasyRefresh parameters is updated.
   void _update({
@@ -535,10 +593,13 @@ abstract class IndicatorNotifier extends ChangeNotifier {
     // Update offset on release
     _updateOffset(position, position.pixels, true);
     // If clamping is true and offset is greater than 0, start animation
+    final shouldStartClampingAnimation =
+        (_indicator.triggerWhenRelease && oldMode == IndicatorMode.armed) ||
+            !(modeLocked || secondaryLocked) ||
+            (secondaryLocked && _offset != secondaryDimension);
     if (clamping &&
         _offset > 0 &&
-        ((_indicator.triggerWhenRelease && oldMode == IndicatorMode.armed) ||
-            !(modeLocked || secondaryLocked))) {
+        shouldStartClampingAnimation) {
       final simulation = createBallisticSimulation(position, velocity);
       if (simulation != null) {
         _startClampingAnimation(simulation);
@@ -557,7 +618,7 @@ abstract class IndicatorNotifier extends ChangeNotifier {
   void _updateOffset(ScrollMetrics position, double value, bool bySimulation) {
     // Clamping
     // In task processing, do nothing.
-    if (clamping && (modeLocked || secondaryLocked)) {
+    if (clamping && modeLocked) {
       return;
     }
     // Clamping
@@ -1061,7 +1122,10 @@ class HeaderNotifier extends IndicatorNotifier {
   Simulation? createBallisticSimulation(
       ScrollMetrics position, double velocity) {
     final mVelocity =
-        hasSecondary && !noMoreLocked && _offset >= actualSecondaryTriggerOffset
+        (hasSecondary &&
+                !noMoreLocked &&
+                _mode != IndicatorMode.secondaryClosing &&
+                _offset >= actualSecondaryTriggerOffset)
             ? -secondaryVelocity
             : velocity;
     if (_offset > 0) {
@@ -1097,39 +1161,67 @@ class HeaderNotifier extends IndicatorNotifier {
     ScrollController? scrollController,
   }) async {
     final effectivePosition = _effectiveScrollPosition();
-    if (effectivePosition == null) {
+    final isSecondaryAnimateTo = _isSecondaryAnimateToTarget(mode);
+    if (effectivePosition == null && !(clamping && isSecondaryAnimateTo)) {
       return;
     }
-    final matchedController =
-        _matchingScrollController(scrollController, effectivePosition);
-    final scrollTo = -offset;
+    final position = effectivePosition ??
+        _secondaryAnimateToMetrics(
+          offset: offset,
+          axisDirection: AxisDirection.down,
+        );
+    final matchedController = effectivePosition == null
+        ? null
+        : _matchingScrollController(scrollController, effectivePosition);
+    final scrollTo = clamping ? position.minScrollExtent - offset : -offset;
     _releaseOffset = offset;
-    if (jumpToEdge) {
+    if (jumpToEdge && effectivePosition != null) {
       if (matchedController != null) {
         matchedController.jumpTo(effectivePosition.minScrollExtent);
       } else {
-        effectivePosition.jumpTo(effectivePosition.minScrollExtent);
+        effectivePosition?.jumpTo(effectivePosition.minScrollExtent);
       }
     }
     if (clamping) {
+      _updatePositionForSecondaryAnimateTo(position);
       if (duration == null) {
+        if (isSecondaryAnimateTo) {
+          _completeSecondaryAnimateTo(
+            position: position,
+            offset: offset,
+            mode: mode,
+          );
+          return;
+        }
         _offset = offset;
         _mode = mode;
-        _updateBySimulation(effectivePosition, 0);
+        _updateBySimulation(position, 0);
       } else {
         userOffsetNotifier.value = true;
-        _clampingAnimationController!.value = effectivePosition.minScrollExtent;
-        await _clampingAnimationController!
+        _clampingAnimationController!.value =
+            position.minScrollExtent - _offset;
+        final tickerFuture = _clampingAnimationController!
             .animateTo(scrollTo, duration: duration, curve: curve);
+        if (isSecondaryAnimateTo) {
+          await _waitTickerCompleteOrCancel(tickerFuture);
+          _completeSecondaryAnimateTo(
+            position: position,
+            offset: offset,
+            mode: mode,
+          );
+          return;
+        }
+        await tickerFuture;
         userOffsetNotifier.value = false;
-        _updateBySimulation(effectivePosition, 0);
+        _updateBySimulation(position, 0);
       }
     } else {
+      final scrollPosition = effectivePosition!;
       if (duration == null) {
         if (matchedController != null) {
           matchedController.jumpTo(scrollTo);
         } else {
-          effectivePosition.jumpTo(scrollTo);
+          scrollPosition.jumpTo(scrollTo);
         }
       } else {
         userOffsetNotifier.value = true;
@@ -1137,7 +1229,7 @@ class HeaderNotifier extends IndicatorNotifier {
           await matchedController.animateTo(scrollTo,
               duration: duration, curve: curve);
         } else {
-          await effectivePosition.animateTo(scrollTo,
+          await scrollPosition.animateTo(scrollTo,
               duration: duration, curve: curve);
         }
         userOffsetNotifier.value = false;
@@ -1145,6 +1237,44 @@ class HeaderNotifier extends IndicatorNotifier {
       }
     }
   }
+}
+
+/// Fallback metrics for controller-driven secondary animation.
+class _IndicatorScrollMetrics with ScrollMetrics {
+  @override
+  final double minScrollExtent;
+
+  @override
+  final double maxScrollExtent;
+
+  @override
+  final double pixels;
+
+  @override
+  final double viewportDimension;
+
+  @override
+  final AxisDirection axisDirection;
+
+  const _IndicatorScrollMetrics({
+    required this.minScrollExtent,
+    required this.maxScrollExtent,
+    required this.pixels,
+    required this.viewportDimension,
+    required this.axisDirection,
+  });
+
+  @override
+  bool get hasContentDimensions => true;
+
+  @override
+  bool get hasPixels => true;
+
+  @override
+  bool get hasViewportDimension => true;
+
+  @override
+  double get devicePixelRatio => 1.0;
 }
 
 /// [Footer] notifier
