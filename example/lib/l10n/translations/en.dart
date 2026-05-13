@@ -67,6 +67,9 @@ const en = {
   'Secondary': 'Secondary',
   'Combine existing Header with secondary':
       'Combine existing Header with secondary',
+  'Secondary TabBarView': 'Secondary TabBarView',
+  'Secondary TabBarView example':
+      'Secondary + NestedScrollView + TabBarView example',
   'Open the second floor': 'Open the second floor',
   'Chat': 'Chat',
   'Chat page example': 'Chat page example',

@@ -66,6 +66,8 @@ const zhCN = {
   'Use listener to respond anywhere': '使用监听器，在任意位置响应',
   'Secondary': '二楼',
   'Combine existing Header with secondary': '将已有的Header结合二楼',
+  'Secondary TabBarView': '二楼 TabBarView',
+  'Secondary TabBarView example': '二楼 + NestedScrollView + TabBarView 示例',
   'Open the second floor': '打开二楼',
   'Chat': '聊天',
   'Chat page example': '聊天页面示例',

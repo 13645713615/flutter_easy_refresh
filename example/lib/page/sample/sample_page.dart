@@ -77,6 +77,12 @@ class _SamplePageState extends State<SamplePage> {
                 onTap: () => Get.toNamed(Routes.secondarySample),
               ),
               ListItem(
+                title: 'Secondary TabBarView'.tr,
+                subtitle: 'Secondary TabBarView example'.tr,
+                icon: Icons.view_week,
+                onTap: () => Get.toNamed(Routes.secondaryTabBarViewSample),
+              ),
+              ListItem(
                 title: 'Chat'.tr,
                 subtitle: 'Chat page example'.tr,
                 icon: Icons.chat,
