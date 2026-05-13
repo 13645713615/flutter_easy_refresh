@@ -154,7 +154,14 @@ abstract class IndicatorNotifier extends ChangeNotifier {
   /// The current scroll position.
   ScrollMetrics get position => _position!;
 
-  ScrollPosition? _effectiveScrollPosition() {
+  ScrollPosition? _nestedOuterPosition;
+
+  ScrollPosition? _effectiveScrollPosition({
+    bool preferNestedOuter = false,
+  }) {
+    if (preferNestedOuter && _nestedOuterPosition != null) {
+      return _nestedOuterPosition;
+    }
     if (_position is ScrollPosition) {
       return _position as ScrollPosition;
     }
@@ -182,6 +189,9 @@ abstract class IndicatorNotifier extends ChangeNotifier {
 
   set position(ScrollMetrics value) {
     if (_isNested) {
+      if (value.isNestedOuter && value is ScrollPosition) {
+        _nestedOuterPosition = value;
+      }
       if (value.isNestedOuter && value.hasViewportDimension) {
         _viewportDimension = value.viewportDimension;
       } else if (value.isNestedInner) {
@@ -193,6 +203,7 @@ abstract class IndicatorNotifier extends ChangeNotifier {
         }
       }
     } else {
+      _nestedOuterPosition = null;
       _viewportDimension = null;
     }
     _position = value;
@@ -554,6 +565,9 @@ abstract class IndicatorNotifier extends ChangeNotifier {
     }
     if (isNested != null) {
       _isNested = isNested;
+      if (!_isNested) {
+        _nestedOuterPosition = null;
+      }
     }
     notifyListeners();
   }
@@ -1216,8 +1230,10 @@ class HeaderNotifier extends IndicatorNotifier {
     Curve curve = Curves.linear,
     ScrollController? scrollController,
   }) async {
-    final effectivePosition = _effectiveScrollPosition();
     final isSecondaryAnimateTo = _isSecondaryAnimateToTarget(mode);
+    final effectivePosition = _effectiveScrollPosition(
+      preferNestedOuter: _isNested && isSecondaryAnimateTo,
+    );
     if (effectivePosition == null && !(clamping && isSecondaryAnimateTo)) {
       return;
     }
