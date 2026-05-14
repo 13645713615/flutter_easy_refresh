@@ -216,14 +216,15 @@ class IndicatorStateListenable extends ValueListenable<IndicatorState?> {
   /// Indicator state listeners.
   final List<VoidCallback> _listeners = [];
 
+  /// Whether a deferred notification has been scheduled.
+  bool _notifyScheduled = false;
+
   /// Bind [IndicatorNotifier].
   void _bind(IndicatorNotifier indicatorNotifier) {
     _indicatorNotifier = indicatorNotifier;
     if (_listeners.isNotEmpty) {
       indicatorNotifier.addListener(_onNotify);
-      WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        _onNotify();
-      });
+      _scheduleNotify();
     }
   }
 
@@ -244,6 +245,31 @@ class IndicatorStateListenable extends ValueListenable<IndicatorState?> {
 
   /// Listen for notifications
   void _onNotify() {
+    if (WidgetsBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      _scheduleNotify();
+      return;
+    }
+    _notifyListeners();
+  }
+
+  /// Notify listeners after the current build frame.
+  void _scheduleNotify() {
+    if (_notifyScheduled) {
+      return;
+    }
+    _notifyScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
+      _notifyScheduled = false;
+      if (_indicatorNotifier == null || _listeners.isEmpty) {
+        return;
+      }
+      _notifyListeners();
+    });
+  }
+
+  /// Notify current state listeners.
+  void _notifyListeners() {
     for (final listener in _listeners) {
       listener();
     }
